@@ -1652,7 +1652,6 @@ function renderProgress(list){
   });
   // 記録（暗記の回転）は使わない
   PR_TABS.forEach(([nm,el],i)=>{ el.hidden=(i!==state.progTab); });
-  secR.querySelectorAll("[data-pidspeak]").forEach(b=>b.onclick=()=>{ const p=b.dataset.pidspeak; state.speakingPid===p?stopSpeak():speakPid(p); });
   secR.querySelectorAll(".rc.next").forEach(b=>b.onclick=()=>{ const p=b.dataset.p; R[p]=(R[p]||[]).concat(Date.now()); persist(); counts(); const y=window.scrollY; render(); window.scrollTo(0,y); });
   secR.querySelectorAll(".rc.done.last").forEach(b=>b.onclick=()=>{ const p=b.dataset.p; R[p]=(R[p]||[]).slice(0,-1); persist(); counts(); const y=window.scrollY; render(); window.scrollTo(0,y); });
 }
@@ -1689,12 +1688,6 @@ function renderSettings(list){
   const secG=sec("学習目標",
     row("1日の目標問題数","正誤・選択で回答した数を数えます。学習に今日の進み具合を表示します。",opt("goal",[[0,"なし"],[10,"10問"],[20,"20問"],[30,"30問"],[50,"50問"],[100,"100問"]]))+
     row("試験日","試験までの残り日数をページ上部と学習に表示します。",`<input type="date" id="set-exam" class="sel" value="${esc(setting("examDate")||"")}">`));
-  const secM=sec("暗記・読み上げ",
-    ""+
-    (false)&&row("読み上げの音声","「端末の音声」は、この端末に入っている声で読み上げます。プレミアム（ニューラル）の声を入れておくと、いちばん人の声に近く聴けます。「録音の音声」は、あらかじめ作っておいた音声ファイルを再生します（通信が必要で、声の種類は選べません）。",opt("tts",[["device","端末の音声"],["rec","録音の音声"]]))+
-    (TTS_OK?row("読み上げの速さ","1.0倍〜2.0倍の間で選べます。",`<div class="slider"><button class="btn ratebtn" id="set-rate-dn" aria-label="遅くする">−</button><input type="range" id="set-rate" min="1" max="2" step="0.1" value="${Math.min(2,Math.max(1,+setting("rate")||1))}" aria-label="読み上げの速さ"><output id="set-rate-v">${(Math.min(2,Math.max(1,+setting("rate")||1))).toFixed(1)}倍</output><button class="btn ratebtn" id="set-rate-up" aria-label="速くする">＋</button><button class="btn" id="set-rate-try">試しに聞く</button></div>`)+
-      row("端末の声の種類","「自動」は、この端末にある日本語の声からいちばん自然なものを選びます。いま使う声："+voiceNowLabel()+"。／もっと自然にするには、端末の「設定」→「アクセシビリティ」→「読み上げコンテンツ」→「声」→「日本語」で、Kyoko か Otoya の「プレミアム」を入れてから、このアプリを開き直してください。",`<select id="set-voice" class="sel"><option value=""${!setting("voice")||setting("voice")==="__auto__"?" selected":""}>自動（いちばん自然な声）</option><option value="__system__"${setting("voice")==="__system__"?" selected":""}>端末の設定どおり</option>${voicesSorted().map(v=>{const q=voiceQ(v);return `<option value="${esc(vid(v))}"${(setting("voice")===vid(v)||setting("voice")===v.name)?" selected":""}>${esc(v.name)}${q.n?"（"+q.n+"）":""}</option>`;}).join("")}</select>`)+
-      row("読み上げの連続再生","オンにすると、読み終わったら次の規定を続けて読み上げます。",opt("autoNext",[["off","オフ"],["on","オン"]])):""));
   const secQ=sec("正誤・選択",
     row("正誤・選択の出題順","ランダムにすると、タブを開くたびに並びが変わります。テキストは常に番号順です。",opt("order",[["text","テキスト順"],["random","ランダム"]]))+
     row("選択肢の並び","オンにすると、選択問題の選択肢を毎回入れ替えます。位置で覚えてしまうのを防げます。",opt("optShuffle",[["off","固定"],["on","毎回入れ替える"]]))+
@@ -1718,7 +1711,7 @@ function renderSettings(list){
     row("バックアップから戻す","この端末には、毎日1回と、消す・読み込むなどの操作の直前に、記録の控えが自動で残ります。選んだ時点の記録を、今の記録に合わせて戻します（今の記録は消えません）。",`<div id="bk-snaps" class="bksnaps"><div class="sd">確認しています…</div></div>`)+
     danger("miss","間違いの記録を消す","全て消す",`記録 ${Object.keys(store.mistakes).filter(byId).length}問`,"消す")+
     danger("notes","付箋を全て外す","全て外す",`付箋 ${Object.keys(store.notes).filter(byId).length}枚（メモも消えます）`,"外す"));
-  // 設定はタブで切り替える（表示 → 読み上げ → 記述 → 目標 → リセット → 記録）
+  // 設定はタブで切り替える（表示 → 出題 → 目標 → リセット → 記録）
   const SET_TABS=[["表示",secD],["出題",secQ],["目標",secG],["リセット",secB],["記録",secC]];
   const tabs=document.createElement("div"); tabs.className="settabs";
   SET_TABS.forEach(([name],i)=>{
@@ -1770,17 +1763,6 @@ function renderSettings(list){
   };
   const bc=list.querySelector("#bk-cancel"); if(bc) bc.onclick=()=>{ state.armed=""; state.importText=""; render(); const m=document.querySelector("#bk-msg"); if(m) m.textContent="読み込みを取りやめました。"; };
   list.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;setSetting(k,/^\d+(\.\d+)?$/.test(v)?+v:v);});
-  const rs=list.querySelector("#set-rate");
-  if(rs){
-    rs.oninput=()=>{list.querySelector("#set-rate-v").textContent=(+rs.value).toFixed(1)+"倍";};
-    rs.onchange=()=>{store.settings=touchSettings({rate:+rs.value});persist();};
-    const step=d=>{const v=Math.round(Math.min(2,Math.max(1,+rs.value+d))*10)/10;rs.value=v;rs.oninput();rs.onchange();};
-    list.querySelector("#set-rate-dn").onclick=()=>step(-0.1);
-    list.querySelector("#set-rate-up").onclick=()=>step(0.1);
-    const tb=list.querySelector("#set-rate-try"); if(sampling) setTryBtn(true); tb.onclick=()=>{store.settings=touchSettings({rate:+rs.value});persist();sampleSpeak(true);};
-  }
-  const vs=list.querySelector("#set-voice");
-  if(vs) vs.onchange=()=>{store.settings=touchSettings({voice:vs.value});persist();pickVoice();sampleSpeak();};
   list.querySelectorAll("[data-arm]").forEach(b=>b.onclick=()=>{state.armed=b.dataset.arm;render();});
   list.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>{state.armed="";render();});
   list.querySelectorAll("[data-do]").forEach(b=>b.onclick=()=>{
@@ -2054,49 +2036,9 @@ function card(q,no,ctx){
   const modeBadge=ctx==="s|"||ctx==="n|"?`<span class="badge">${MODE_LABEL[q.mode]}</span>`:"";
   const head=`<div class="qhead">${modeBadge}${setting("showStar")==="on"&&q.mode!=="kob"&&q.mode!=="sog"?`<span class="stb" title="${q.st>=2?"頻出":"補足"}">${starLabel(q.st)}</span>`:""}${q.rank?`<span class="dmeta"><span class="rk rk${q.rank}">${q.rank}ランク</span><span class="tm">標準時間 ${q.time}分</span></span>`:""}${dueBadge}<span class="src">${esc(q.s)}${q.pid&&PT[q.pid]?`　${esc(PT[q.pid])}`:""}</span><span class="hgrp"><button class="pin memobtn" hidden aria-label="メモを書く" title="メモを書く">${ICON_PEN}</button><button class="pin tagbtn" aria-label="付箋を貼る" aria-pressed="false">${ICON_TAG}</button></span></div><div class="noteband"></div>`+(ctx==="r|"?prevBox(q):"");
   if(q.mode==="cloze"){
-    const lv=1; // テキストは隠さない
-    let html;
-    if(lv===3){
-      const parts=withBreaks(q.t.replace(/\[\[|\]\]/g,"")).split(/(?<=[、。])|(?=[\u2028\u2029])/).filter(Boolean);
-      const merged=[];
-      parts.forEach(x=>{ if(merged.length&&/^[）」』\)]+[、。]?$/.test(x)) merged[merged.length-1]+=x; else merged.push(x); });
-      html=merged.map(x=>{
-        const br=x.startsWith("\u2028"), tb=x.startsWith("\u2029"); let body=x.replace(/[\u2028\u2029]/g,"");
-        let mark="";
-        const mm=body.match(/^([⑴-⒂①-⑳イロハニホヘト]　?)/);
-        if(mm&&(br||merged[0]===x)){ mark=mm[1]; body=body.slice(mark.length); }
-        return (br?"<br>":tb?'<br class="tb">':"")+esc(mark)+(body?`<span class="blank" role="button" tabindex="0" aria-label="答えを表示">${esc(body)}</span>`:"");
-      }).join("");
-    } else {
-      const src=hideSame(lv===2&&q.t2?q.t2:q.t);
-      html=esc(withBreaks(src)).replace(/\[\[(.+?)\]\]/g,(_,x)=>`<span class="blank" role="button" tabindex="0" aria-label="答えを表示">${x}</span>`).replace(/\u2028/g,"<br>").replace(/\u2029/g,'<br class="tb">');
-    }
-    const seg="";
-    // 読み上げ・めくるボタンは見出し行の付箋・メモの左に置く
-    const hb=""; // 読み上げは使わない
-    const head2=head.replace('<span class="hgrp">','<span class="hgrp">'+hb);
-    el.innerHTML=head2+seg+(q.title?`<p class="dtitle">${esc(titleNo(q))}</p>`:"")+`<p class="qtext${lv===3?" allhide":""}">${hangIndent(html)}</p>`+pnoteBox(q)+ytBox(q);
-    const blanks=[...el.querySelectorAll(".blank")];
-    blanks.forEach(b=>{b.classList.add("open","kw");b.removeAttribute("role");b.removeAttribute("tabindex");b.removeAttribute("aria-label");});
-    const sp=el.querySelector('[data-act="speak"]'); if(sp) sp.onclick=()=>{ state.speakingId===q.id?stopSpeak():speakCard(el,q); };
-    // 読み上げ中に本文をタップしたら、タップした文から読み直す（読み上げ中以外は通常どおり）
-    const qt=el.querySelector(".qtext");
-    const seekTap=e=>{ if(state.speakingId!==q.id) return;
-      // タップした行（⑴・①・イなどの項目）を特定し、その行の先頭から読む
-      let line=-1; const kids=[...qt.children]; let t=e.target;
-      while(t&&t!==qt&&t.parentNode!==qt) t=t.parentNode;
-      if(t&&t!==qt) line=kids.indexOf(t);
-      if(line<0){ const off=tapOffset(qt,e); if(off==null) return; let acc=0; line=kids.findIndex(k=>(acc+=k.textContent.length)>off); if(line<0) line=kids.length-1; }
-      e.preventDefault(); e.stopPropagation(); speakCard(el,q,{line}); };
-    qt.addEventListener("click",seekTap,true);
-    const dt=el.querySelector(".dtitle"); if(dt) dt.addEventListener("click",e=>{ if(state.speakingId!==q.id) return; e.preventDefault(); e.stopPropagation(); speakCard(el,q); },true);
-    el.querySelectorAll(".lvbtn").forEach(b=>b.onclick=()=>{
-      const n=+b.dataset.lv;
-      // 選択中の段階をもう一度押すと全部めくる（もう一度押すと元に戻す）
-      if(n===lv){ const allOpen=blanks.every(x=>x.classList.contains("open")); blanks.forEach(x=>x.classList.toggle("open",!allOpen)); b.classList.toggle("opened",!allOpen); return; }
-      state.ans[key]={lv:n};
-      const no=el.querySelector(".qno"); el.replaceWith(card(q,no?no.textContent:"",ctx));
-    });
+    // テキストは隠さない：全文を表示し、重要語に色を付ける
+    const html=esc(withBreaks(hideSame(q.t))).replace(/\[\[(.+?)\]\]/g,(_,x)=>`<span class="blank open kw">${x}</span>`).replace(/\u2028/g,"<br>").replace(/\u2029/g,'<br class="tb">');
+    el.innerHTML=head+(q.title?`<p class="dtitle">${esc(titleNo(q))}</p>`:"")+`<p class="qtext">${hangIndent(html)}</p>`+pnoteBox(q)+ytBox(q);
   } else if(q.mode==="mc"||q.mode==="tf"){
     const opts=q.mode==="mc"?q.o:["○","×"];
     const ans=q.mode==="mc"?q.a:(q.a?0:1);
@@ -2118,362 +2060,17 @@ function card(q,no,ctx){
     if(rec) show(rec.pick);
     btns.forEach(b=>b.onclick=()=>{const pick=+b.dataset.k,ok=pick===ans;state.ans[key]={r:ok?"ok":"ng",pick};ok?hit(q.id):miss(q.id,{pick});show(pick,true);openPrev(el);counts();afterAnswer(el,ok);});
     if(skipBtn) skipBtn.onclick=()=>{state.ans[key]={r:"ng",pick:-1};miss(q.id,{pick:-1,skip:true});show(-1);openPrev(el);counts();afterAnswer(el,false);};
-  } else {
-    dictCard(el,q,key,rec,head,ctx);
   }
   el.insertAdjacentHTML("beforeend",relBox(q));
   el.querySelectorAll(".relbtn").forEach(b=>b.onclick=()=>setQuery("問題"+b.dataset.pid));
   el.querySelector(".tagbtn").onclick=()=>togglePin(el,q.id);
   el.querySelector(".memobtn").onclick=()=>openEditor(el,q.id);
   applyTag(el,q.id);
-  if(q.mode==="cloze"&&ctx===""&&q.pid&&state.memLast&&state.memLast.has(q.id)) el.appendChild(memDoneRow(q.pid));
   return el;
 }
 
-/* ───────── 音声読み上げ（暗記） ───────── */
-const TTS_OK=typeof window!=="undefined"&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance!=="undefined";
-let jaVoice=null;
-function jaVoices(){ if(!TTS_OK) return []; return speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang)); }
-function vid(v){ return v.voiceURI||v.name; }
-// 声の品質を見分ける。iPhone・iPadは同じ「Kyoko」という名前で品質の違う声が並ぶことがあり、
-// 名前だけでは区別できない。voiceURI に premium / enhanced / compact が入るので、名前と両方を見る
-function voiceQ(v){ const s=(v.voiceURI||"")+" "+v.name;
-  if(/premium|プレミアム/i.test(s)) return {r:5,n:"プレミアム"};
-  if(/enhanced|拡張/i.test(s)) return {r:4,n:"拡張"};
-  if(/siri/i.test(s)) return {r:4,n:"Siri"};
-  if(/natural|neural/i.test(s)) return {r:4,n:"自然"};
-  if(/online/i.test(s)||!v.localService) return {r:3,n:"オンライン"};
-  if(/compact|コンパクト/i.test(s)) return {r:1,n:"標準"};
-  return {r:2,n:""}; }
-function voiceScore(v){ const s=(v.voiceURI||"")+" "+v.name;
-  return voiceQ(v).r*100+(/google/i.test(s)?20:0)+(/nanami|mayu|kyoko|o-ren|otoya|hattori|keita/i.test(s)?10:0); }
-function voicesSorted(){ return jaVoices().slice().sort((a,b)=>voiceScore(b)-voiceScore(a)); }
-function bestVoice(){ return voicesSorted()[0]||null; }
-// 既定（設定が空）では、端末に入っている日本語の声のうちいちばん自然なものを自分で選ぶ。
-// 以前は Siri の声だけを探していたため、iPhone・iPadでは見つからず、
-// いちばん機械的に聞こえる「コンパクト」の声で読み上げていた
-function pickVoice(){ if(!TTS_OK) return; const vs=jaVoices(); const want=setting("voice");
-  if(want==="__system__"){ jaVoice=null; }
-  else if(!want||want==="__auto__"){ jaVoice=bestVoice(); }
-  else { jaVoice=vs.find(v=>vid(v)===want)||vs.find(v=>v.name===want)||bestVoice(); }
-  if(state&&state.mode==="settings") render(); }
-function voiceNowLabel(){ if(!TTS_OK) return "この端末では読み上げを使えません";
-  if(!jaVoice) return "端末の読み上げ設定どおりの声";
-  const q=voiceQ(jaVoice); return jaVoice.name+(q.n?"（"+q.n+"）":""); }
-if(TTS_OK){ pickVoice(); try{speechSynthesis.onvoiceschanged=pickVoice;}catch(e){} }
-const KANA_NUM={"⑴":1,"⑵":2,"⑶":3,"⑷":4,"⑸":5,"⑹":6,"⑺":7,"⑻":8,"⑼":9,"⑽":10,"⑾":11,"⑿":12,"⒀":13,"⒁":14,"⒂":15};
-// 読み方の補正：「又は」は「または」。「時・者・物」は、単独（「取得した時」「その者」）や
-// 3字以上の熟語の末尾（「相続開始時」「納税義務者」「構築物」）だけ「じ・しゃ・ぶつ」にし、
-// 「一時」「当時」「建物」「時価」「物納」のような2字の語や語頭はそのまま（一般的な読み）にする
-const RD={"時":"じ","者":"しゃ","物":"ぶつ"};
-function fixReading(t){
-  // 個別の読み（誤読されやすい語）
-  const YOMI=[["皇位","こうい"],["皇嗣","こうし"],["霊びょう","れいびょう"],["他の者","たのシャ"],
-    // 「提供」は先に片付ける（下の「供する」の読み替えから守るため）
-    ["提供","ていきょう"],
-    ["代物弁済","だいぶつべんさい"],["相次相続","そうじそうぞく"],["役務","えきむ"],
-    ["若しくは","もしくは"],["専ら","もっぱら"],["端数","はすう"],
-    ["立木","たちき"],["入漁権","にゅうぎょけん"],["租鉱権","そこうけん"],
-    // 読み方を確認して入れた語（2026-10-15）
-    ["価額","かがく"],["遺言","ゆいごん"],["一棟","いっとう"],
-    // 端末の声が読み誤りやすい法令用語
-    ["法施行地","ほうしこうち"],["持分","もちぶん"],["永小作権","えいこさくけん"],
-    ["日数","にっすう"],["充て","あて"],["係る","かかる"],["係り","かかり"],
-    ["一月中間","いっかげつ中間"],["三月中間","さんかげつ中間"],["六月中間","ろっかげつ中間"]];
-  YOMI.forEach(([w,y])=>{t=t.split(w).join(y);});
-  // 「供する・供している・供される」は「きょう」。「提供」は上で処理済み
-  t=t.replace(/供(?=[しすせさ])/g,"きょう");
-  // 法令用語の「一の」は「いつの」。「同一の」「均一の」「第一の」はそのまま
-  t=t.replace(/(?:同|均|第)?一の/g,m=>m==="一の"?"いつの":m);
-  // 期間の「月」は「かげつ」。日付（3月15日など）はそのまま
-  const MK={1:"いっ",2:"に",3:"さん",4:"よん",5:"ご",6:"ろっ",7:"なな",8:"はち",9:"きゅう",10:"じゅっ",11:"じゅういち",12:"じゅうに"};
-  t=t.replace(/(\d+)月(?!\d*日)/g,(m,n)=>(MK[+n]||n)+"かげつ");
-  t=t.replace(/又は/g,"または");
-  const K=/[一-龥々]/; const ch=[...t]; let out="";
-  for(let i=0;i<ch.length;i++){
-    const c=ch[i];
-    if(RD[c]&&!K.test(ch[i+1]||"")){
-      let L=0; for(let j=i-1;j>=0&&K.test(ch[j]);j--) L++;
-      // 「者」は熟語（納税義務者など）なら漢字のまま読ませる（ひらがな「しゃ」だと「しや」と読まれる端末があるため）。
-      // 単独の「その者」だけカタカナ「シャ」にする
-      if(c==="者"){ out+=(L===0?"シャ":c); continue; }
-      if(L===0||L>=2){ out+=RD[c]; continue; }
-    }
-    out+=c;
-  }
-  return out;
-}
-/* 語りかけるような読み上げ：
-   ・文（。）ごとに区切り、読点は短く・句点はしっかり・項目（⑴①イ）の変わり目は一呼吸おく
-   ・かっこ書き（補足）はやや速く軽く、期間・金額・要件などの大事な部分はややゆっくり
-   ・文ごとに声の高さを少しずつ変え、毎回同じ調子で下がらないようにする */
-// 番号の読み（かっこ・かぎ付きの番号用）
-function numYomi(n){
-  const d=["","いち","に","さん","よん","ご","ろく","なな","はち","きゅう"];
-  if(n<10) return d[n]; if(n===10) return "じゅう";
-  if(n<20) return "じゅう"+d[n-10];
-  const t=Math.floor(n/10),o=n%10; return d[t]+"じゅう"+(o?d[o]:"");
-}
-function normSpeech(t){
-  t=t.replace(/[〔［\[]\s*(\d+)\s*[〕］\]]/g,(_,n)=>"かぎ"+numYomi(+n)+"、")
-     .replace(/[⑴-⒂]/g,c=>"かっこ"+numYomi(KANA_NUM[c])+"、")
-     .replace(/[（(](\d+)[）)]/g,(_,n)=>"かっこ"+numYomi(+n)+"、")
-     .replace(/[①-⑳]/g,c=>"まる"+numYomi(c.charCodeAt(0)-0x245F)+"、")
-     .replace(/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)/g,"$2分の$1").replace(/％/g,"パーセント").replace(/㎡/g,"平方メートル")
-     .replace(/「|」|『|』/g,"").replace(/[・･]/g,"、").replace(/(^|[^\d])-(?!\d)/g,"$1")
-     .replace(/×/g,"かける").replace(/÷/g,"わる").replace(/＋/g,"たす").replace(/－/g,"ひく").replace(/…+/g,"、").replace(/～/g,"から")
-     .replace(/　/g,"、");
-  t=fixReading(t);
-  return t.replace(/、{2,}/g,"、").replace(/^、/,"").replace(/、。/g,"。").replace(/。、/g,"。");
-}
-const EMPH=/\d|以内|以上|未満|を超え|しなければならない|することができる|に限り|に限る|を除く|とみなす|算入しない|適用しない|免除|いずれか/;
-const PITCH=[1.0,1.04,0.98,1.02,0.99,1.03];
 // タイトルに規定内の番号（［1］など）を付ける
 function titleNo(q){ const m=(q.s||"").match(/〔(\d+)〕/); return (m?"［"+m[1]+"］":"")+(q.title||""); }
-// 本文の読み：文中の⑴・①・〔1〕・かっこは「、」を付けずに続けて読む（間を置かない）
-function speechBody(t){
-  t=t.replace(/[〔［]\s*(\d+)\s*[〕］]/g,(_,n)=>" かぎ"+numYomi(+n)+" ")
-     .replace(/[⑴-⒂]/g,c=>" かっこ"+numYomi(KANA_NUM[c])+" ")
-     .replace(/[（(](\d+)[）)]/g,(_,n)=>" かっこ"+numYomi(+n)+" ")
-     .replace(/[①-⑳]/g,c=>" まる"+numYomi(c.charCodeAt(0)-0x245F)+" ")
-     .replace(/[（(]/g," かっこ ").replace(/[）)]/g,"、 ")
-     .replace(/[・･　]/g," ");
-  return normSpeech(t).replace(/\s+/g," ").trim();
-}
-function speechSegs(q){
-  // pos：暗記カードの本文（改行を除いた表示テキスト）上での、その区切りの開始位置（タップ位置からの再開に使う）
-  const segs=[]; let pi=0;
-  const push=(text,kind,pause,pos)=>{ text=text.replace(/^[、\s]+/,""); if(!/[^\s。、]/.test(text)) { if(segs.length) segs[segs.length-1].pause=Math.max(segs[segs.length-1].pause,pause); return; } segs.push({text,kind,pause,pitch:PITCH[pi%PITCH.length],pos,blk:curBlk}); };
-  if(q.title) segs.push({text:normSpeech(titleNo(q).replace(/（([⑴-⒂①-⑳])）/g,"$1").replace(/（/g,"、かっこ、").replace(/）/g,"、"))+"。",kind:"title",pause:650,pitch:1.06,pos:-1,gap:1000});
-  const blocks=withBreaks(q.t.replace(/\[\[|\]\]/g,"")).split(" ");
-  let boff=0,curBlk=-1;
-  blocks.forEach((blk,bi)=>{
-    curBlk=bi;
-    const sents=[]; let buf="",dep=0,sst=0,idx=0;
-    for(const c of blk){ if(c==="\u2029"&&dep===0){ if(buf) sents.push({s:buf,o:boff+sst,ttl:true}); buf=""; idx+=1; continue; }
-      if(c==="\u2028"&&dep===0){ if(buf.trim()) sents.push({s:buf,o:boff+sst}); buf=""; idx+=1; continue; } if(!buf) sst=idx; buf+=c; idx+=c.length; if(c==="（")dep++; else if(c==="）")dep=Math.max(0,dep-1); else if(c==="。"&&dep===0){sents.push({s:buf,o:boff+sst});buf="";} }
-    if(buf.trim()) sents.push({s:buf,o:boff+sst});
-    boff+=blk.length;
-    sents.forEach((so,si)=>{
-      const n0=segs.length;
-      const sen=so.s.replace(/[\u2028\u2029]/g,"");
-      pi++;
-      // 「、」「。」ごとに区切って間を置く（かっこの中の「、」も同じ）。文中の⑴・①やかっこは区切らずに続けて読む
-      const chunks=[]; let cur="",cst=0,j=0;
-      const cs=[...sen];
-      for(let x=0;x<cs.length;x++){ const c=cs[x]; if(!cur) cst=j; cur+=c; j+=c.length;
-        if(c==="、"||c==="。"){ while(x+1<cs.length&&/[）)」』]/.test(cs[x+1])){ x++; cur+=cs[x]; j+=cs[x].length; } chunks.push({t:cur,o:cst}); cur=""; } }
-      if(cur.trim()) chunks.push({t:cur,o:cst});
-      const lastBlk=si===sents.length-1;
-      chunks.forEach((ch,k)=>{
-        const t=speechBody(ch.t);
-        const end=k===chunks.length-1;
-        let gap=/、$/.test(ch.t)?250:600;
-        // 見出し（⑴・①などで始まり「、」「。」のない行）の後だけ長めの間
-        const head=so.ttl&&/^[⑴-⒇①-⑳イロハニホヘト]/.test(sen)&&!/[、。]/.test(sen.replace(/（[^（）]*）/g,""));
-        if(end) gap=head?1000:(lastBlk&&bi<blocks.length-1?750:600);
-        const kind=EMPH.test(ch.t)?"emph":"main";
-        const n1=segs.length; push(t,kind,gap,so.o+ch.o);
-        if(segs.length>n1) segs[segs.length-1].gap=gap; else if(segs.length) segs[segs.length-1].gap=Math.max(segs[segs.length-1].gap||0,gap);
-      });
-    });
-  });
-  if(q.id) segs.forEach((s,i)=>{s.rk=q.id;s.ri=i;});
-  return segs;
-}
-function speechText(q){ return speechSegs(q).map(s=>s.text); }
-function makeUtter(seg){
-  const base=Math.min(2,Math.max(1,+setting("rate")||1));
-  // 句点のない短い区切りは端末が早口・尻上がりに読みやすいので、終わりの印を付ける。
-  // 文が続く区切り（次までの間が短い）は「、」にして、文末のように下げ切らずに読ませる
-  let txt=seg.text.trim();
-  if(!/[。、！？]$/.test(txt)) txt+=((seg.gap||seg.pause||600)<400?"、":"。");
-  const u=new SpeechSynthesisUtterance(txt);
-  u.lang="ja-JP"; if(jaVoice) u.voice=jaVoice;
-  // 速くなる箇所を作らない：補足（かっこ書き）も本文と同じ速さ、見出しと大事な部分はややゆっくり
-  // 一定のリズム：どの区切りも同じ速さ・同じ高さ・同じ音量で読む
-  u.rate=Math.max(0.5,Math.min(3,base*0.93));
-  u.pitch=1; u.volume=1;
-  return u;
-}
-const SPEECH_PAUSE=450;
-
-/* ───────── 自然な音声（あらかじめ録音した読み上げ） ─────────
-   区切り（speechSegs）ごとの開始秒を持つ音声ファイルを再生する。本文が変わって区切りが合わなくなった問題は端末の音声で読む */
-const REC={};
-const REC_DIR="voice/";
-let recEl=null, recStopFn=null;
-const REC_SILENT="data:audio/wav;base64,UklGRoQJAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YWAJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-const recCache=new Map();
-// 音声ファイルをまとめて読み込み、どの位置からでも再生できるようにする（直近の数件は手元に残す）
-function recBlob(url){ if(recCache.has(url)) return recCache.get(url);
-  const pr=fetch(url).then(r=>{ if(!r.ok) throw new Error(r.status); return r.blob(); }).then(b=>URL.createObjectURL(b));
-  recCache.set(url,pr); pr.catch(()=>recCache.delete(url));
-  if(recCache.size>6){ const [k,v]=recCache.entries().next().value; recCache.delete(k); v.then(u=>{ if(!recEl||recEl.src!==u) URL.revokeObjectURL(u); },()=>{}); }
-  return pr; }
-function recH(t){ let h=5381; for(let i=0;i<t.length;i++) h=(Math.imul(h,33)^t.charCodeAt(i))>>>0; return (h&0xffff).toString(16).padStart(4,"0"); }
-function recOK(segs){
-  if(setting("tts")==="device"||!segs.length) return false;
-  return segs.every(s=>{ const R=s.rk&&REC[s.rk]; return R&&s.ri<R.st.length&&R.h.substr(s.ri*4,4)===recH(s.text); });
-}
-function recStop(){ if(recStopFn){ const f=recStopFn; recStopFn=null; f(); } }
-function runRec(segs,isLive,onDone,onSeg){
-  if(!recEl){ recEl=new Audio(); recEl.preload="auto"; }
-  const a=recEl, rate=Math.min(2,Math.max(1,+setting("rate")||1));
-  const groups=[];
-  segs.forEach(s=>{ const g=groups[groups.length-1]; if(g&&g.rk===s.rk&&s.ri===g.segs[g.segs.length-1].ri+1) g.segs.push(s); else groups.push({rk:s.rk,segs:[s]}); });
-  let gi=0, off=false;
-  // iPhone などでは、ボタンを押した直後に一度再生しておかないと、あとから音声を鳴らせないため、無音を流しておく
-  if(!a.dataset.base){ a.dataset.base="silent"; a.src=REC_SILENT; const p0=a.play(); if(p0&&p0.catch) p0.catch(()=>{}); }
-  const clear=()=>{ a.ontimeupdate=null; a.onended=null; a.onerror=null; a.onloadedmetadata=null; };
-  recStopFn=()=>{ off=true; clear(); try{a.pause();}catch(e){} };
-  const playG=()=>{
-    if(off||!isLive()) return;
-    if(gi>=groups.length){ recStopFn=null; onDone&&onDone(); return; }
-    const g=groups[gi++], R=REC[g.rk], st=R.st;
-    const t0=st[g.segs[0].ri], last=g.segs[g.segs.length-1].ri, t1=last+1<st.length?st[last+1]:Infinity;
-    let cur=-1, done=false;
-    const fin=()=>{ if(done) return; done=true; clear(); try{a.pause();}catch(e){} if(gi<groups.length) setTimeout(playG,250); else playG(); };
-    const fail=()=>{ if(done||off) return; done=true; clear(); recStopFn=null;
-      // 音声ファイルが読めないときは、残りを端末の音声で続けて読む
-      const rest=[].concat(...groups.slice(gi-1).map(x=>x.segs)).slice(Math.max(0,cur));
-      if(TTS_OK&&isLive()) runSegs(rest,isLive,onDone,onSeg,true); else onDone&&onDone(true); };
-    const tick=()=>{ if(done||off||!isLive()) return; const t=a.currentTime; let k=cur;
-      while(k+1<g.segs.length&&t>=st[g.segs[k+1].ri]-0.08) k++;
-      if(k<0) k=0; if(k!==cur){ cur=k; onSeg&&onSeg(g.segs[k]); }
-      if(t>=t1-0.02) fin(); };
-    const url=REC_DIR+R.f;
-    if(gi<groups.length) recBlob(REC_DIR+REC[groups[gi].rk].f).catch(()=>{});  // 次の問題を先読み
-    const go=blob=>{
-      if(done||off||!isLive()) return;
-      const seekPlay=()=>{ if(done||off||!isLive()) return; try{ a.currentTime=t0; }catch(e){}
-        a.playbackRate=rate; try{a.preservesPitch=true;}catch(e){}
-        const p=a.play(); if(p&&p.then) p.then(tick,e=>{ if(e&&e.name==="AbortError") return; fail(); }); else tick(); };
-      a.onerror=fail; a.ontimeupdate=tick; a.onended=fin;
-      if(a.dataset.base===url&&a.readyState>=1) return seekPlay();
-      a.dataset.base=url; a.onloadedmetadata=()=>{ a.onloadedmetadata=null; seekPlay(); }; a.src=blob; a.load();
-    };
-    recBlob(url).then(go,fail);
-  };
-  playG();
-}
-function runSegs(segs,isLive,onDone,onSeg,dev){
-  if(!dev&&recOK(segs)) return runRec(segs,isLive,onDone,onSeg);
-  let i=0;
-  const next=()=>{
-    if(!isLive()) return;
-    if(i>=segs.length){ onDone&&onDone(); return; }
-    const seg=segs[i++]; if(onSeg) onSeg(seg); const u=makeUtter(seg);
-    u.onend=()=>{ if(isLive()) setTimeout(next,seg.gap||SPEECH_PAUSE); };  // 区切りの間は一定（見出しの後だけ長め）
-    u.onerror=()=>{ if(isLive()) onDone&&onDone(true); };
-    speechSynthesis.speak(u);
-  };
-  next();
-}
-let sampling=false;
-function setTryBtn(on){const b=document.querySelector("#set-rate-try"); if(b){b.textContent=on?"■ 停止":"試しに聞く";b.setAttribute("aria-pressed",on);}}
-function stopSample(){ if(!sampling) return; recStop(); sampling=false; try{speechSynthesis.cancel();}catch(e){} setTryBtn(false); }
-/* ───────── 暗記完了ボタン（テキストの記録に今日の日付で1回分を記録する） ───────── */
-const MEM_ROUNDS=5;
-function memDoneHtml(pid){
-  const R=(store.rounds||{})[pid]||[], n=R.length;
-  const today=n&&new Date(R[n-1]).toDateString()===new Date().toDateString();
-  if(today) return {html:`✓ 暗記完了（${n}回目・今日）`,on:true,dis:false,title:"押すと今日の記録を取り消します"};
-  if(n>=MEM_ROUNDS) return {html:`${MEM_ROUNDS}回転 完了`,on:true,dis:true,title:""};
-  return {html:`暗記完了（${n+1}回目を記録）`,on:false,dis:false,title:`問題${pid}の${n+1}回目を今日の日付で記録します`};
-}
-function memDoneRow(pid){
-  const w=document.createElement("div"); w.className="memdone";
-  w.innerHTML=`<button class="btn memdonebtn" data-memdone="${pid}"></button>`;
-  const b=w.firstChild; paintMemDone(b,pid);
-  b.onclick=()=>{
-    const R=store.rounds||(store.rounds={}); const ds=R[pid]||[]; const st=memDoneHtml(pid);
-    if(st.dis) return;
-    if(st.on){ R[pid]=ds.slice(0,-1); toast(`問題${pid}の${ds.length}回目の記録を取り消しました`); }
-    else { R[pid]=ds.concat(Date.now()); toast(`問題${pid}の${ds.length+1}回目を記録しました`); }
-    persist(); counts();
-    document.querySelectorAll(`[data-memdone="${pid}"]`).forEach(x=>paintMemDone(x,pid));
-  };
-  return w;
-}
-function paintMemDone(b,pid){ const st=memDoneHtml(pid); b.textContent=st.html; b.setAttribute("aria-pressed",st.on); b.disabled=st.dis; b.title=st.title; }
-/* ───────── 規定ごと（1-1、1-2…）のまとめ読み上げ ───────── */
-function pidHeader(pid){
-  const h=document.createElement("div"); h.className="pidhead"; h.dataset.pid=pid;
-  const [a,b]=pid.split("-");
-  h.innerHTML=`<div class="ph"><b>問題${a}-${b}</b><span>${esc(PT[pid]||"")}</span></div>${TTS_OK?`<button class="btn speak" data-pidspeak="${pid}" aria-pressed="${state.speakingPid===pid}">${state.speakingPid===pid?"■ 停止":"▶ 規定をまとめて読む"}</button>`:""}`;
-  const b2=h.querySelector("[data-pidspeak]"); if(b2) b2.onclick=()=>{ state.speakingPid===pid?stopSpeak():speakPid(pid); };
-  return h;
-}
-function setPidBtn(pid,on){document.querySelectorAll(`[data-pidspeak="${pid}"]`).forEach(b=>{b.textContent=on?"■ 停止":(b.dataset.short?"▶":"▶ 規定をまとめて読む");b.setAttribute("aria-pressed",on);});}
-function speakPid(pid){
-  if(!TTS_OK) return;
-  stopSpeak();
-  const my=++speakToken;
-  state.speakingPid=pid; setPidBtn(pid,true);
-  const [a,b]=pid.split("-");
-  const qs=DATA.cloze.filter(q=>q.pid===pid);
-  const segs=[{text:`問題${a}の${b}。${normSpeech((PT[pid]||"").replace(/（/g,"、").replace(/）/g,""))}。`,kind:"title",pause:1000,pitch:1.06,rk:"pid:"+pid,ri:0}];
-  qs.forEach(q=>{ const ss=speechSegs(q); ss.forEach(x=>x.qid=q.id); if(ss.length) ss[ss.length-1].pause=Math.max(ss[ss.length-1].pause,1000); segs.push(...ss); });
-  let cur=null;
-  runSegs(segs,()=>my===speakToken,()=>{
-    if(my!==speakToken) return;
-    setPidBtn(pid,false); state.speakingPid=null;
-    document.querySelectorAll(".q.speaking").forEach(e=>e.classList.remove("speaking"));
-  },seg=>{
-    if(seg.qid&&seg.qid!==cur){
-      cur=seg.qid;
-      document.querySelectorAll(".q.speaking").forEach(e=>e.classList.remove("speaking"));
-      const el=document.querySelector(`.q[data-id="${seg.qid}"][data-ctx=""]`);
-      if(el){ el.classList.add("speaking"); el.scrollIntoView({behavior:"smooth",block:"center"}); }
-    }
-  });
-}
-
-function sampleSpeak(toggle){
-  if(!TTS_OK) return;
-  if(toggle&&sampling){ stopSample(); return; }
-  stopSpeak(); try{speechSynthesis.cancel();}catch(e){}
-  sampling=true; setTryBtn(true);
-  const my=++speakToken;
-  const q={id:"sample",title:"",t:"個人事業者のその年の12月31日の属する課税期間の確定申告書の提出期限は、その年の翌年3月31日とする。"};
-  runSegs(speechSegs(q),()=>sampling&&my===speakToken,()=>{ sampling=false; setTryBtn(false); });
-}
-// タップ位置 → 本文の何文字目か
-function tapOffset(root,e){
-  let node=null,off=0;
-  if(document.caretPositionFromPoint){ const p=document.caretPositionFromPoint(e.clientX,e.clientY); if(p){node=p.offsetNode;off=p.offset;} }
-  else if(document.caretRangeFromPoint){ const r=document.caretRangeFromPoint(e.clientX,e.clientY); if(r){node=r.startContainer;off=r.startOffset;} }
-  if(!node||!root.contains(node)) return null;
-  if(node.nodeType!==3){ // 要素上：その要素の先頭とみなす
-    const w0=document.createTreeWalker(node,NodeFilter.SHOW_TEXT); const f=w0.nextNode(); if(!f) return null; node=f; off=0; }
-  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n,tot=0;
-  while((n=w.nextNode())){ if(n===node) return tot+off; tot+=n.nodeValue.length; }
-  return null;
-}
-function setSpeakBtn(id,on){document.querySelectorAll(`.q[data-id="${id}"] [data-act="speak"]`).forEach(b=>{b.textContent=on?"■ 停止":"▶ 再生";b.setAttribute("aria-pressed",on);b.closest(".q").classList.toggle("speaking",on);});}
-let speakToken=0;
-function stopSpeak(){ recStop(); if(!TTS_OK) return; speakToken++; if(state.speakingPid){ setPidBtn(state.speakingPid,false); state.speakingPid=null; document.querySelectorAll(".q.speaking").forEach(e=>e.classList.remove("speaking")); } if(sampling){sampling=false;setTryBtn(false);} try{speechSynthesis.cancel();}catch(e){} if(state.speakingId){setSpeakBtn(state.speakingId,false);state.speakingId=null;} }
-function speakCard(el,q,from){
-  if(!TTS_OK) return;
-  stopSpeak();
-  const my=++speakToken;
-  state.speakingId=q.id; setSpeakBtn(q.id,true);
-  let segs=speechSegs(q);
-  if(from&&from.line!=null){
-    // タップした行（項目）の先頭の区切りから読む。空行などで見つからなければ次の行から
-    let k=segs.findIndex(s=>s.blk!=null&&s.blk>=from.line); if(k<0) k=0; segs=segs.slice(k); }
-  runSegs(segs,()=>my===speakToken,(err)=>{
-    if(my!==speakToken) return;
-    setSpeakBtn(q.id,false); state.speakingId=null;
-    if(!err&&setting("autoNext")==="on"){
-      const cards=[...document.querySelectorAll('.q[data-id^="cloze:"]')];
-      const idx=cards.findIndex(c=>c.dataset.id===q.id);
-      const nx=cards[idx+1];
-      if(nx){ nx.scrollIntoView({behavior:"smooth",block:"start"}); setTimeout(()=>{ if(my===speakToken) speakCard(nx,byId(nx.dataset.id)); },900); }
-    }
-  });
-}
 
 /* ───────── 暗記：同じ規定内の同じ語句はすべて隠す ───────── */
 function hideSame(src){
@@ -2573,69 +2170,6 @@ function hangIndent(html){
   }).join("");
 }
 
-/* ───────── 記述（キーワード採点） ───────── */
-const LEVELS={1:"一部を隠す",2:"半分以上を隠す",3:"全部隠す"};
-function dictCard(el,q,key,rec,head,ctx){
-  const tid="dict-"+q.id.replace(":","-")+(ctx?"-"+ctx[0]:"");
-  el.innerHTML=head+`<p class="dtitle">${esc(titleNo(q))}</p>${q.qtext?`<p class="dq">${esc(q.qtext)}</p>`:""}${q.src?`<p class="dsrc">出典：${esc(q.src)}（模範解答の「省略（理論…）」部分は理論テキストの該当箇所）</p>`:""}
-    <p class="hint" hidden></p>
-    <div class="microw"><button class="btn micbtn" data-act="mic" aria-pressed="false">🎤 音声入力</button></div>
-    <textarea class="dictbox" id="${tid}" placeholder="${q.src||q.mode!=="dict"?"ここに解答を書く":"ここに条文を書く"}"></textarea>
-    <div class="row"><button class="btn" data-act="hint">冒頭を見る</button><button class="btn" data-act="show">正解を見る</button><button class="btn primary" data-act="check">答え合わせ</button></div>
-    <div class="result" hidden></div>`;
-  const ta=el.querySelector("textarea"), res=el.querySelector(".result");
-  if(rec){ta.value=rec.text||""; if(rec.shown) showResult(res,q,rec);}
-  ta.oninput=()=>{state.ans[key]=Object.assign(state.ans[key]||{},{text:ta.value});};
-  el.querySelector('[data-act="mic"]').onclick=e=>toggleDictation(ta,e.currentTarget,el);
-  el.querySelector('[data-act="hint"]').onclick=e=>{const h=el.querySelector(".hint");h.hidden=false;h.textContent="冒頭："+q.text.slice(0,24)+"……";e.target.disabled=true;};
-  el.querySelector('[data-act="show"]').onclick=()=>{res.hidden=false;res.innerHTML=ptsBox(q)+`<div class="answertext">${kwHighlight(q,null)}</div>`;};
-  el.querySelector('[data-act="check"]').onclick=()=>{
-    const g=gradeKw(q,ta.value);
-    const rr={text:ta.value,shown:true,r:g.ok?"ok":"ng"}; state.ans[key]=rr;
-    g.ok?hit(q.id):miss(q.id,{text:ta.value});
-    showResult(res,q,rr); openPrev(el); counts();
-  };
-}
-
-function ptsBox(q){ return q.pts&&q.pts.length?`<div class="ptsbox"><div class="ptsh">解答の骨子</div><ol>${q.pts.map(p=>`<li>${esc(p)}</li>`).join("")}</ol></div>`:""; }
-/* ───────── 音声入力（記述） ───────── */
-let dictRec=null, dictBtn=null;
-function stopDictation(){ if(dictRec){ try{dictRec.stop();}catch(e){} } }
-function toggleDictation(ta,btn,el){
-  if(dictRec&&dictBtn===btn){ stopDictation(); return; }
-  stopDictation();
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const note=t=>{ let n=el.querySelector(".micnote"); if(!n){ n=document.createElement("p"); n.className="micnote hint"; btn.closest(".microw").after(n); } n.textContent=t; };
-  if(!SR){ note("この端末では音声入力ボタンが使えません。入力欄を押して、キーボードのマイクのボタンから音声入力してください。"); ta.focus(); return; }
-  const r=new SR(); r.lang="ja-JP"; r.continuous=true; r.interimResults=true;
-  const base=ta.value; let fin="";
-  r.onresult=ev=>{ let interim=""; for(let i=ev.resultIndex;i<ev.results.length;i++){ const x=ev.results[i]; if(x.isFinal) fin+=x[0].transcript; else interim+=x[0].transcript; }
-    ta.value=base+fin+interim; ta.dispatchEvent(new Event("input")); };
-  r.onerror=ev=>{ if(ev.error==="not-allowed"||ev.error==="service-not-allowed") note("マイクの使用が許可されていません。設定アプリでマイクを許可するか、キーボードのマイクのボタンから音声入力してください。"); };
-  r.onend=()=>{ ta.value=base+fin; ta.dispatchEvent(new Event("input")); btn.setAttribute("aria-pressed","false"); btn.textContent="🎤 音声入力"; const nn=el.querySelector(".micnote"); if(nn&&/音声入力中/.test(nn.textContent)) nn.remove(); if(dictRec===r){ dictRec=null; dictBtn=null; } };
-  try{ r.start(); }catch(e){ note("音声入力を始められませんでした。キーボードのマイクのボタンから音声入力してください。"); return; }
-  dictRec=r; dictBtn=btn; btn.setAttribute("aria-pressed","true"); btn.textContent="■ 停止"; note("音声入力中です。話してください。終わったら「■ 停止」を押します。");
-}
-function norm(s){
-  return s.replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
-          .replace(/(\d)[,，](?=\d)/g,"$1").replace(/[／]/g,"/").replace(/[\s　]+/g,"");
-}
-function gradeKw(q,input){
-  const ni=norm(input||""), kw=q.kw||[];
-  const hits=kw.filter(k=>ni.includes(norm(k)));
-  const kwRate=kw.length?hits.length/kw.length:0;
-  // 書いた範囲だけでなく条文全体と比べる（書いていない部分は一致しなかった字として数える）
-  const nt=norm(q.text||""); let cov=0;
-  if(ni&&nt){ try{ cov=lcsOps(nt,ni).same/nt.length; }catch(e){ cov=0; } }
-  const rate=Math.min(kwRate,cov);
-  return {kw,hits,miss:kw.filter(k=>!hits.includes(k)),rate,kwRate,cov,ok:kw.length>0&&rate>=setting("pass")/100};
-}
-// 記述の解答（条文）を暗記と同じく⑴・①などで改行して表示する
-function dispText(q){
-  const cz=DATA.cloze.find(c=>c.s===q.s);
-  if(cz){ const p=cz.t.replace(/\[\[|\]\]/g,""); if(p.replace(/[\s　]/g,"")===q.text.replace(/[\s　]/g,"")) return withBreaks(p); }
-  return withBreaks(q.text);
-}
 // 問題文に出てくる「〔2〕」などの参照先（同じ問題番号の別の項目）を、開いて確認できるようにする
 function refBox(q){
   if(!q.pid) return "";
@@ -2646,73 +2180,6 @@ function refBox(q){
   const lab=items.map(x=>`問題${esc(x.k)}${esc(x.c.title||"")}`).join("・");
   const body=items.map(x=>`<div class="refitem"><div class="refh">問題${esc(x.k)}${esc(x.c.title||"")}</div><div class="qtext">${hangIndent(esc(withBreaks(x.c.t.replace(/\[\[|\]\]/g,""))).replace(/\u2028/g,"<br>").replace(/\u2029/g,"<br>"))}</div></div>`).join("");
   return `<details class="refbox"><summary>参照先：${lab}<span class="refo">（開いて条文を見る）</span></summary>${body}</details>`;
-}
-function kwHighlight(q,g){
-  const kw=q.kw||[]; const t=dispText(q); const spans=[];
-  kw.forEach(k=>{const p=t.indexOf(k); if(p>=0) spans.push([p,p+k.length,k]);});
-  spans.sort((a,b)=>a[0]-b[0]);
-  let out="",pos=0;
-  spans.forEach(([s,e,k])=>{ if(s<pos) return; const cls=!g?"kwn":g.hits.includes(k)?"kwok":"kwng"; out+=esc(t.slice(pos,s))+`<span class="${cls}">${esc(t.slice(s,e))}</span>`; pos=e; });
-  out+=esc(t.slice(pos));
-  return hangIndent(out.replace(/\u2028/g,"<br>").replace(/\u2029/g,'<br class="tb">'));
-}
-function lcsOps(a,b){
-  const n=a.length,m=b.length, dp=[];
-  for(let i=0;i<=n;i++) dp.push(new Uint16Array(m+1));
-  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
-  const ops=[]; let i=0,j=0;
-  const push=(t,ch)=>{const l=ops[ops.length-1]; if(l&&l[0]===t) l[1]+=ch; else ops.push([t,ch]);};
-  while(i<n&&j<m){ if(a[i]===b[j]){push("=",a[i]);i++;j++;} else if(dp[i+1][j]>=dp[i][j+1]){push("-",a[i]);i++;} else {push("+",b[j]);j++;} }
-  while(i<n) push("-",a[i++]); while(j<m) push("+",b[j++]);
-  return {ops,same:dp[0][0]};
-}
-// 条文（正解）の表示上の改行位置を、空白を除いた比較用の文字位置に置き換える
-function diffBreaks(q){
-  const s=new Set(); if(!q) return s;
-  const t=[...dispText(q)]; let k=0;
-  t.forEach((ch,i)=>{
-    if(ch===" "||ch===" "){ if(k>0) s.add(k); return; }
-    if(/\s/.test(ch)) return;
-    if((ch===","||ch==="，")){ let p=i-1; while(p>=0&&/\s/.test(t[p])) p--; if(p>=0&&/[0-9０-９]/.test(t[p])&&/[0-9０-９]/.test(t[i+1]||"")) return; }
-    k+=ch.length;
-  });
-  return s;
-}
-function renderOps(ops,brk,upto){
-  let out="", ai=0;
-  const wrap=(t,x)=>t==="="?esc(x):t==="-"?`<mark>${esc(x)}</mark>`:`<del>${esc(x)}</del>`;
-  (upto==null?ops:ops.slice(0,upto)).forEach(([t,s])=>{
-    if(t==="+"){ out+=wrap(t,s); return; }
-    let seg="";
-    for(const ch of s){ if(ai>0&&brk.has(ai)){ if(seg) out+=wrap(t,seg); seg=""; out+="<br>"; } seg+=ch; ai+=ch.length; }
-    if(seg) out+=wrap(t,seg);
-  });
-  return out;
-}
-// 前回の文章の間違い箇所：条文全体と比べ、書いていない部分も赤字で示す
-function prevDiff(q,input){
-  const {ops}=lcsOps(norm(q.text),norm(input||""));
-  let last=ops.length-1; while(last>=0&&ops[last][0]==="-") last--;
-  // 書いていない部分も、書けていない語句と同じく赤字で表示する
-  return renderOps(ops,diffBreaks(q));
-}
-function charDiff(answer,input,q){
-  const a=norm(answer), b=norm(input||"");
-  const {ops}=lcsOps(a,b);
-  return renderOps(ops,diffBreaks(q));
-}
-function kwChips(g){
-  return `<div class="kwlist">${g.kw.map(k=>`<span class="kwc ${g.hits.includes(k)?"ok":"ng"}">${g.hits.includes(k)?"✓":"✗"} ${esc(k)}</span>`).join("")}</div>`;
-}
-function showResult(res,q,rec){
-  const g=gradeKw(q,rec.text);
-  res.hidden=false;
-  res.innerHTML=`<span class="rate ${g.ok?"ok":"ng"}">キーワード ${g.hits.length}/${g.kw.length}（${Math.round(g.kwRate*100)}％）　本文全体の一致 ${Math.round(g.cov*100)}％　${g.ok?"合格":"要復習"}</span>
-    ${kwChips(g)}${ptsBox(q)}
-    <div class="answertext">${kwHighlight(q,g)}</div>
-    <details class="cdiff"><summary>文字単位の差分を見る</summary>
-      <div class="legend"><span><mark>赤</mark> 書けていない字</span><span><del>取消線</del> 余分な字</span></div>
-      <div class="difftext">${charDiff(q.text,rec.text,q)||"（未入力）"}</div></details>`;
 }
 
 /* ───────── 前回の間違い ───────── */
@@ -2731,13 +2198,8 @@ function prevBox(q){
     const bl=(p.blanks||[]).filter(i=>ans[i]!==undefined);
     body=bl.length?`<span>前回間違えた空欄：<span class="pv">${bl.map(i=>esc(ans[i])).join("、")}</span></span>`
       :`<span>前回は「もう一度」を選びました（間違えた空欄の印はなし）</span>`;
-  } else if(p.lv&&p.lv<3){
-    body=`<span>前回は「もう一度」を選びました</span>`;
   } else {
-    const g=gradeKw(q,p.text||"");
-    body=`<span>キーワード <span class="pv">${g.hits.length}/${g.kw.length}</span>　本文全体の一致 <span class="pv">${Math.round(g.cov*100)}％</span>　書けていなかった語句：<span class="pv">${g.miss.map(esc).join("、")||"なし"}</span></span>`
-      +`<div class="prevtext"><span class="pl">前回書いた文章</span>${p.text&&p.text.trim()?esc(p.text):"（未入力）"}</div>`
-      +(p.text&&p.text.trim()?`<div class="prevtext"><span class="pl">間違い箇所（<mark>赤</mark>：書けていなかった字　<del>取消線</del>：違っていた字・余分な字）</span>${prevDiff(q,p.text)}</div>`:"");
+    body=`<span>前回は「もう一度」を選びました</span>`;
   }
   const when=p?`（${fmtDate(p.at)}）`:"";
   return `<details class="prev"><summary>前回の間違いを見る${when}</summary><div>${body}</div></details>`;
@@ -2817,8 +2279,7 @@ function setNav(nav,mode){
   navDir="fwd";
 }
 function openMode(m){
-  stopSpeak(); stopSample();
-  state.ch=0; state.sec=""; state.optOrder={};
+    state.ch=0; state.sec=""; state.optOrder={};
   setNav(QMODES.includes(m)?"chapters":"list", m);
 }
 function openChapter(k){
@@ -2833,7 +2294,7 @@ function openRandom(){
   shuffle(state.mode); setNav("list");
 }
 function navBack(){
-  stopSpeak(); stopSample(); navDir="back";
+  navDir="back";
   if(state.nav==="lesson"){ setNav("course"); return; }
   if(state.nav==="shop"){ const f=state.shopFrom||"home"; state.shopFrom=null; setNav(f); return; }
   if(state.nav==="streak"){ const f=state.streakFrom||"home"; state.streakFrom=null; setNav(f); return; }
@@ -3593,7 +3054,7 @@ function updBerryTop(pop){ const b=document.getElementById("berrytop"); if(!b) r
 /* ───────── 起動 ───────── */
 $("#back").onclick=()=>navBack();
 // 🏠は、どの画面からでも最初の画面へ戻る
-$("#homebtn").onclick=()=>{ stopSpeak(); stopSample(); navDir="back"; state.ch=0; state.sec=""; state.ret=null; setNav("home"); };
+$("#homebtn").onclick=()=>{ navDir="back"; state.ch=0; state.sec=""; state.ret=null; setNav("home"); };
 $("#streakbtn").onclick=()=>{ SFX.pop(); if(state.nav==="streak"){ navBack(); return; } state.streakFrom=["home","course","lesson","list","qmenu","stats","shop"].includes(state.nav)?state.nav:"home"; state.calM=null; setNav("streak"); };
 $("#berrytop").onclick=()=>$("#shopbtn").click();
 $("#shopbtn").onclick=()=>{ SFX.pop(); if(state.nav==="shop"){ navBack(); return; } state.shopFrom=["home","course","lesson","list","qmenu","stats"].includes(state.nav)?state.nav:"home"; state.tryOn=null; setNav("shop"); };

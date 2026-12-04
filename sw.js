@@ -1,5 +1,5 @@
-// FP2級アプリ：オフライン用（版 3984ff7783）
-const CACHE="fp2-3984ff7783";
+// FP2級アプリ：オフライン用（版 1e75babf17）
+const CACHE="fp2-1e75babf17";
 // 文字のキャッシュは版をまたいで残す（オフラインでも書体が変わらないように）
 const FONT="fp2-font";
 const FILES=["./","index.html","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
@@ -11,7 +11,7 @@ self.addEventListener("fetch",e=>{
   if(e.request.method!=="GET") return;
   // 文字（Google Fonts）は、一度読めたら端末に残す
   if(u.host.endsWith("fonts.googleapis.com")||u.host.endsWith("fonts.gstatic.com")){
-    e.respondWith(caches.open(FONT).then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{c.put(e.request,res.clone());return res;}).catch(()=>r))));
+    e.respondWith(caches.open(FONT).then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{ if(res&&(res.ok||res.type==="opaque")) c.put(e.request,res.clone()); return res;}).catch(()=>r))));
     return;
   }
   if(u.origin!==location.origin) return;

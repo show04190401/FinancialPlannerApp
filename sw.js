@@ -1,15 +1,17 @@
-// FP2級アプリ：オフライン用（版 50f9851e5f）
-const CACHE="fp2-50f9851e5f";
+// FP2級アプリ：オフライン用（版 2445683c82）
+const CACHE="fp2-2445683c82";
+// 文字のキャッシュは版をまたいで残す（オフラインでも書体が変わらないように）
+const FONT="fp2-font";
 const FILES=["./","index.html","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)));});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("fp2-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("fp2-")&&k!==CACHE&&k!==FONT).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener("message",e=>{ if(e.data==="skip") self.skipWaiting(); });
 self.addEventListener("fetch",e=>{
   const u=new URL(e.request.url);
   if(e.request.method!=="GET") return;
   // 文字（Google Fonts）は、一度読めたら端末に残す
   if(u.host.endsWith("fonts.googleapis.com")||u.host.endsWith("fonts.gstatic.com")){
-    e.respondWith(caches.open(CACHE+"-font").then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{c.put(e.request,res.clone());return res;}).catch(()=>r))));
+    e.respondWith(caches.open(FONT).then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{c.put(e.request,res.clone());return res;}).catch(()=>r))));
     return;
   }
   if(u.origin!==location.origin) return;

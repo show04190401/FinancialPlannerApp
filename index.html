@@ -1161,7 +1161,7 @@ function rescueRaw(raw){
 function rescueKeys(){ const out=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.indexOf(KEY+"-rescue-")===0) out.push(k); } }catch(e){} return out.sort(); }
 const ORPH_KEYS={notes:"at",memo:"at",answered:"at",mistakes:"last"};
 function mergeOrphans(a,b){ const out={}; for(const k in ORPH_KEYS) out[k]=mergeMap((a&&a[k])||{},(b&&b[k])||{},ORPH_KEYS[k]); return out; }
-function exportObj(){ return {app:"fp2-gakka",v:2,at:new Date().toISOString(),memo:store.memo,rounds:store.rounds,mistakes:store.mistakes,notes:store.notes,answered:store.answered,daily:store.daily,dd:store.dd||{},orphans:store.orphans||{},settings:store.settings,settingsAt:store.settingsAt||0,missReset:store.missReset||MISS_RESET}; }
+function exportObj(){ return {app:"fp2-gakka",v:2,at:new Date().toISOString(),memo:store.memo,rounds:store.rounds,mistakes:store.mistakes,notes:store.notes,answered:store.answered,daily:store.daily,dd:store.dd||{},orphans:store.orphans||{},settings:store.settings,settingsAt:store.settingsAt||0,missReset:store.missReset||MISS_RESET,...extraSafe()}; }
 function migrateMap(obj){
   const out={};
   for(const k in obj||{}){
@@ -1202,6 +1202,7 @@ function loadInto(s,isImport){
   out.settings=Object.assign({...DEFAULT_SETTINGS},s.settings||{}); if(![60,80,95].includes(out.settings.pass)) out.settings.pass=80; if(s.clozeLevel&&!(s.settings&&s.settings.clozeLevel)) out.settings.clozeLevel=s.clozeLevel;
   out.dd=(s.dd&&typeof s.dd==="object")?s.dd:{[(isImport?"imp-"+(s.at||"x"):"old-"+DEV)]:{...(s.daily||{})}};
   out.daily=sumDD(out.dd);
+  out.course=s.course; out.streak=s.streak;
   return out;
 }
 (function(){ let raw=null; try{ raw=localStorage.getItem(KEY); }catch(e){ return; }
@@ -1220,7 +1221,7 @@ function persist(){
   if(!dbRef) return;
   clearTimeout(saveTimer);
   saveTimer=setTimeout(async()=>{
-    try{await dbRef.set({mistakes:store.mistakes,notes:store.notes,answered:store.answered,daily:store.daily,dd:store.dd||{},memo:store.memo,rounds:store.rounds,settings:store.settings,settingsAt:store.settingsAt||0,missReset:store.missReset,orphans:store.orphans||{},v:2}); setSync("");}
+    try{await dbRef.set({mistakes:store.mistakes,notes:store.notes,answered:store.answered,daily:store.daily,dd:store.dd||{},memo:store.memo,rounds:store.rounds,settings:store.settings,settingsAt:store.settingsAt||0,missReset:store.missReset,orphans:store.orphans||{},v:2,...extraSafe()}); setSync("");}
     catch(e){setSync("アカウントへの保存に失敗しました。この端末には保存しています");}
   },700);
 }
@@ -1245,6 +1246,7 @@ function mergeRecords(d){
   store.rounds=mergeRounds(store.rounds,d.rounds);
   store.orphans=mergeOrphans(store.orphans,d.orphans);
   if((d.settingsAt||0)>(store.settingsAt||0)){ store.settings=d.settings; store.settingsAt=d.settingsAt; }
+  mergeExtra(d);
 }
 function mergeMap(a,b,key){const out={...a}; for(const k in b){ if(!out[k] || (b[k][key]||0)>(out[k][key]||0)) out[k]=b[k]; } return out;}
 (async()=>{
@@ -1266,6 +1268,7 @@ function mergeMap(a,b,key){const out={...a}; for(const k in b){ if(!out[k] || (b
       store.memo=mergeMap(d.memo,store.memo||{},"at");
       store.rounds=mergeRounds(store.rounds,d.rounds);
       store.orphans=mergeOrphans(store.orphans,d.orphans);
+      mergeExtra(d);
       // 設定は、変更した時刻が新しい方を使う（どちらも時刻がなければアカウントの設定を使う）
       if(snap.data().settings&&(d.settingsAt||0)>=(store.settingsAt||0)){ store.settings=d.settings; store.settingsAt=d.settingsAt||0; }
       applyFont();
@@ -1276,7 +1279,7 @@ renderChips(); render();
 })();
 
 // 起動して少し後に、その日の控えを1回だけ残す。退避したデータがあれば知らせる
-setTimeout(()=>{ dailySnapshot(); if(LOAD_RESCUE) toast("保存データの一部を読めなかったため、消さずに退避しました（設定→記録→バックアップから戻す）。"); },1500);
+setTimeout(()=>{ upgradeSnap(); dailySnapshot(); if(LOAD_RESCUE) toast("保存データの一部を読めなかったため、消さずに退避しました（設定→記録→バックアップから戻す）。"); },1500);
 try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
 /* ───────── 記録（間隔を空けた復習） ───────── */
 function todayKey(t){const d=new Date(t||Date.now());return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -1792,10 +1795,12 @@ function renderSettings(list){
 }
 
 /* ───────── バックアップ一覧 ───────── */
-const SNAP_REASON={day:"毎日の控え",import:"読み込みの直前","del-miss":"間違いの記録を消す直前","del-notes":"付箋を外す直前",restore:"戻す直前",savefail:"保存できなかったとき",rescue:"読めなかった保存データ"};
+const SNAP_REASON={day:"毎日の控え",import:"読み込みの直前","del-miss":"間違いの記録を消す直前","del-notes":"付箋を外す直前",restore:"戻す直前",upgrade:"新しい版に上がる直前",savefail:"保存できなかったとき",rescue:"読めなかった保存データ"};
 function snapLabel(r){ if(SNAP_REASON[r]) return SNAP_REASON[r]; if(/^del-ans-/.test(r)) return "回答の記録を消す直前"; return "控え"; }
 function fmtAt(t){ const d=new Date(t); return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
-function snapCounts(o){ const n=x=>Object.keys(x||{}).length; return "回答 "+n(o.answered)+"・間違い "+n(o.mistakes)+"・付箋 "+n(o.notes); }
+function snapCounts(o){ const n=x=>Object.keys(x||{}).length; return "回答 "+n(o.answered)+"・間違い "+n(o.mistakes)+"・付箋 "+n(o.notes)+(o.streak&&Array.isArray(o.streak.days)?"・ログイン "+o.streak.days.length+"日":""); }
+// まだ準備ができていない（起動の途中）ときは、コース・連続ログインを入れずに書き出す
+function extraSafe(){ try{ return extraObj(); }catch(e){ return {}; } }
 function restoreFrom(o,box){ snapshot("restore"); mergeRecords(loadInto(o,true)); persist(); applyFont(); counts(); render(); toast("選んだ時点の記録を、今の記録に合わせました。"); }
 function renderSnaps(box){
   if(!box) return;
@@ -3076,7 +3081,7 @@ const ALLNODES=UNITS.flatMap(u=>u.nodes);
 const CKEY="fp2-course-v1";
 let COURSE=(()=>{ try{ return JSON.parse(localStorage.getItem(CKEY))||{}; }catch(e){ return {}; } })();
 COURSE.text=COURSE.text||{}; COURSE.chest=COURSE.chest||{};
-const saveCourse=()=>{ try{ localStorage.setItem(CKEY,JSON.stringify(COURSE)); }catch(e){} };
+const saveCourse=()=>{ COURSE.at=Date.now(); try{ localStorage.setItem(CKEY,JSON.stringify(COURSE)); }catch(e){} if(dbRef) persist(); };
 function nodeDone(n){
   if(n.type==="text") return !!COURSE.text[n.unit.pid];
   if(n.type==="chest") return !!COURSE.chest[n.key];
@@ -3477,7 +3482,46 @@ const ICON_FLAME=`<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><pat
 const STREAK_KEY="fp2-streak-v1";
 const dkey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 let STREAK=(()=>{ try{ const s=JSON.parse(localStorage.getItem(STREAK_KEY)||"null"); if(s&&Array.isArray(s.days)) return s; }catch(e){} return {days:[],best:0}; })();
-function saveStreak(){ try{ localStorage.setItem(STREAK_KEY,JSON.stringify(STREAK)); }catch(e){} }
+function saveStreak(){ try{ localStorage.setItem(STREAK_KEY,JSON.stringify(STREAK)); }catch(e){} if(dbRef) persist(); }
+
+/* コース・ショップ（COURSE）と連続ログイン（STREAK）も、書き出し・端末内の控え・アカウント同期に入れる。
+   保存先のキーは今までどおり別（fp2-course-v1・fp2-streak-v1）で、形も変えない。
+   合わせ方：済んだもの・持っているもの・ログインした日は「足し合わせ」、使ったいちご・ボーナス・最高記録は大きい方、
+   着せ替えと現在地は新しく保存した方。 */
+function extraObj(){ return {course:COURSE,streak:STREAK}; }
+const safeKey=k=>k!=="__proto__"&&k!=="constructor"&&k!=="prototype";
+const isObj=o=>!!o&&typeof o==="object"&&!Array.isArray(o);
+function mergeExtra(d){
+  let cc=false, sc=false;
+  const c=d&&d.course;
+  if(isObj(c)){
+    for(const k of ["text","chest","owned"]){ if(!isObj(c[k])) continue; if(!isObj(COURSE[k])) COURSE[k]={};
+      for(const id in c[k]) if(safeKey(id)&&c[k][id]&&!COURSE[k][id]){ COURSE[k][id]=c[k][id]; cc=true; } }
+    const sp=Number(c.spent); if(Number.isFinite(sp)&&sp>(COURSE.spent||0)){ COURSE.spent=sp; cc=true; }
+    const at=Math.min(Number(c.at)||0,Date.now()); // 未来の時刻は今にそろえる
+    const eq={}; if(isObj(c.equip)) for(const k in c.equip) if(safeKey(k)&&typeof c.equip[k]==="string") eq[k]=c.equip[k];
+    const mine=!isObj(COURSE.equip)||!Object.keys(COURSE.equip).length;
+    if(at>(COURSE.at||0)||(mine&&Object.keys(eq).length)){
+      if(isObj(c.equip)) COURSE.equip=eq;
+      if(Number.isInteger(c.pos)&&c.pos>=0) COURSE.pos=c.pos;
+      if(at>(COURSE.at||0)) COURSE.at=at;
+      cc=true;
+    }
+  }
+  const t=d&&d.streak;
+  if(isObj(t)){
+    if(Array.isArray(t.days)){ const set=new Set(STREAK.days); let add=false;
+      t.days.forEach(k=>{ if(typeof k==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&!set.has(k)){ set.add(k); add=true; } });
+      if(add){ STREAK.days=[...set].sort().slice(-800); sc=true; } }
+    for(const k of ["best","bonus"]){ const v=Number(t[k]); if(Number.isFinite(v)&&v>(STREAK[k]||0)){ STREAK[k]=v; sc=true; } }
+  }
+  if(cc) try{ localStorage.setItem(CKEY,JSON.stringify(COURSE)); }catch(e){}
+  if(sc) try{ localStorage.setItem(STREAK_KEY,JSON.stringify(STREAK)); }catch(e){}
+  return cc||sc;
+}
+/* この版に上がった最初の1回だけ、合わせる前の記録（コース・連続ログインを含む）の控えを残す */
+function upgradeSnap(){ const f=KEY+"-xv"; try{ if(localStorage.getItem(f)) return; }catch(e){ return; }
+  snapshot("upgrade").then(ok=>{ if(ok) try{ localStorage.setItem(f,"1"); }catch(e){} }); }
 function markLogin(){
   const k=dkey(new Date()); if(STREAK.days.includes(k)) return false;
   STREAK.days.push(k); STREAK.days.sort(); if(STREAK.days.length>800) STREAK.days=STREAK.days.slice(-800);

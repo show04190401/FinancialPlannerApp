@@ -1,5 +1,5 @@
-// FP2級アプリ：オフライン用（版 1e75babf17）
-const CACHE="fp2-1e75babf17";
+// FP2級アプリ：オフライン用（版 2b9d4c61a8）
+const CACHE="fp2-2b9d4c61a8";
 // 文字のキャッシュは版をまたいで残す（オフラインでも書体が変わらないように）
 const FONT="fp2-font";
 const FILES=["./","index.html","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];

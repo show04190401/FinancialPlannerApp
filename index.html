@@ -806,6 +806,12 @@ table.stats th,table.stats td{padding:8px 6px}
 .cdiv{display:flex;align-items:center;gap:10px;margin:30px 8px 18px;color:var(--muted);font-size:13px;font-weight:700}
 .cdiv::before,.cdiv::after{content:"";flex:1;height:2px;border-radius:2px;background:var(--line)}
 .cdiv span{max-width:70%;text-align:center}
+.cdiv .cjbtn{flex:none;border:0;border-radius:999px;padding:5px 11px 5px 8px;font-size:12px;font-weight:800;background:var(--surface);color:var(--uc);box-shadow:0 3px 0 var(--line);cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+.cdiv .cjbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.cdiv .cjbtn svg{width:15px;height:15px}
+.cjpop{position:relative;z-index:6;margin:-8px auto 18px;width:min(320px,calc(100% - 24px));background:var(--uc);color:#fff;border-radius:16px;padding:14px 16px;display:grid;gap:4px;box-shadow:0 6px 0 rgba(0,0,0,.12),var(--shadow-2);animation:popIn .22s cubic-bezier(.3,1.5,.5,1)}
+.cjpop b{font-size:16px}
+.cjpop span{font-size:13px;line-height:1.55;opacity:.95}
 .cpath{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px}
 .cnode-wrap.popon{z-index:6}
 .cnode-wrap{position:relative;transform:translateX(var(--x));display:grid;justify-items:center}
@@ -2541,9 +2547,10 @@ UNITS.forEach(u=>u.nodes.forEach((n,i)=>{ n.key=u.pid+":"+i; n.unit=u; }));
 const ALLNODES=UNITS.flatMap(u=>u.nodes);
 const CKEY="fp2-course-v1";
 let COURSE=(()=>{ try{ return JSON.parse(localStorage.getItem(CKEY))||{}; }catch(e){ return {}; } })();
-COURSE.text=COURSE.text||{}; COURSE.chest=COURSE.chest||{};
+COURSE.text=COURSE.text||{}; COURSE.chest=COURSE.chest||{}; COURSE.jump=COURSE.jump||{}; // jump：飛び級テストに合格してとばしたユニット
 const saveCourse=(touch)=>{ if(touch) COURSE.at=Date.now(); try{ localStorage.setItem(CKEY,JSON.stringify(COURSE)); }catch(e){} if(dbRef) persist(); };
 function nodeDone(n){
+  if(COURSE.jump[n.unit.pid]) return true; // 飛び級でとばしたユニットは、済んだものとして先へ進める
   if(n.type==="text") return !!COURSE.text[n.unit.pid];
   if(n.type==="chest") return !!COURSE.chest[n.key];
   return nodeStars(n)>=2; // ★2以上で合格
@@ -2573,12 +2580,12 @@ function renderCourse(list){
   UNITS.forEach(u=>{
     const [col,dark]=CH_COLOR[u.c]||CH_COLOR[1];
     html+=`<section class="cunit" data-u="${u.idx}" style="--uc:${col};--ud:${dark}">
-      <div class="cdiv"><span>${esc(u.name)}</span></div><div class="cpath">`;
+      <div class="cdiv"><span>${esc(u.name)}</span>${gi>cur?`<button class="cjbtn" data-ju="${u.idx}" aria-label="「${esc(u.name)}」まで飛び級">${ICON_JUMP}飛び級</button>`:""}</div><div class="cpath">`;
     const mid=Math.min(u.nodes.length-1,Math.max(1,Math.floor(u.nodes.length/2)));
     u.nodes.forEach((n,i)=>{
       const g=gi++, x=ZIG[i%ZIG.length]*(u.idx%2?-1:1), done=nodeDone(n), isCur=g===cur, locked=g>cur;
       const st=nodeStars(n), allA=n.ids&&n.ids.every(id=>store.answered[id]);
-      const icon=n.type==="chest"?CHEST_SVG(done):(locked?NODE_ICON.lock:NODE_ICON[n.type]||NODE_ICON.lesson);
+      const icon=n.type==="chest"?CHEST_SVG(!!COURSE.chest[n.key]):(locked?NODE_ICON.lock:NODE_ICON[n.type]||NODE_ICON.lesson);
       html+=`<div class="cnode-wrap" style="--x:${x}px">
         <button class="cnode t-${n.type}${done?" done":""}${isCur?" cur":""}${locked?" locked":""}" data-g="${g}" aria-label="${esc(u.name)} ${n.type==="text"?"テキスト":n.type==="chest"?"宝箱":"レッスン"+(n.li+1)}">${isCur&&n.type!=="chest"?`<svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>`:""}<span class="ci">${icon}</span></button>
         ${isCur?`<div class="cstart">スタート</div>`:""}
@@ -2649,6 +2656,7 @@ function renderCourse(list){
     window.addEventListener("scroll",upd,{passive:true}); setTimeout(upd,600); }
   // ノードを押したとき
   root.querySelectorAll(".cnode").forEach(b=>b.onclick=e=>{ e.stopPropagation(); SFX.pop(); openNodePop(root,b,+b.dataset.g,cur); });
+  root.querySelectorAll(".cjbtn").forEach(b=>b.onclick=e=>{ e.stopPropagation(); SFX.pop(); openJumpPop(root,b,+b.dataset.ju); });
   root.querySelectorAll(".cchara").forEach(c=>c.onclick=e=>{ e.stopPropagation(); SFX.squeak();
     const sv=c.querySelector(".chara"); sv.classList.remove("jump"); void sv.offsetWidth; sv.classList.add("jump");
     const bb=c.querySelector(".cbubble"); bb.textContent=CHEER[Math.floor(Math.random()*CHEER.length)]; bb.hidden=false;
@@ -2657,20 +2665,47 @@ function renderCourse(list){
   const cs=root.querySelector("#cshop"); if(cs) cs.onclick=e=>{ e.stopPropagation(); SFX.pop(); state.shopFrom="course"; setNav("shop"); };
 }
 function dockBanner(){ const b=document.querySelector(".course>#cbanner"), bar=document.querySelector(".bar"); if(b&&bar){ b.style.top=""; bar.appendChild(b); } }
-function closePop(root){ const p=root.querySelector(".cpop"); if(p){ p.closest(".cnode-wrap").classList.remove("popon"); p.remove(); } }
+function closePop(root){ const p=root.querySelector(".cpop"); if(p){ p.closest(".cnode-wrap").classList.remove("popon"); p.remove(); } const j=root.querySelector(".cjpop"); if(j) j.remove(); }
+
+/* ═════════════ 飛び級 ═════════════
+   先のユニットの見出しにある「飛び級」から、いまのユニット〜その手前のユニットの問題でテストする。
+   8割以上正解で、とばしたユニットを COURSE.jump に記録し、済んだものとして扱う（宝箱は開けずに残る）。 */
+const JUMP_PASS=.8;
+const ICON_JUMP=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6 6-6M6 12l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const shuf=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function jumpPlan(ti){ const from=ALLNODES[curIndex()].unit.idx, units=UNITS.slice(from,ti); return {from,units,n:Math.min(20,Math.max(10,units.length*3))}; }
+function jumpIds(units,n){ // ユニットの順をまぜてから1問ずつ順に取り、どのユニットからもかたよらず出す
+  const pools=shuf(units.map(u=>shuf(u.nodes.flatMap(x=>x.ids||[])))), out=[]; let k=0;
+  while(out.length<n&&pools.some(p=>p.length)){ const p=pools[k++%pools.length]; if(p.length) out.push(p.pop()); }
+  return shuf(out);
+}
+function openJumpPop(root,b,ti){
+  closePop(root);
+  const t=UNITS[ti], {units,n}=jumpPlan(ti); if(!units.length) return;
+  const need=Math.ceil(n*JUMP_PASS), range=units.length===1?`「${esc(units[0].name)}」`:`「${esc(units[0].name)}」から「${esc(units[units.length-1].name)}」までの${units.length}ユニット`;
+  const pop=document.createElement("div"); pop.className="cjpop"; pop.style.setProperty("--uc",(CH_COLOR[t.c]||CH_COLOR[1])[0]);
+  pop.innerHTML=`<b>「${esc(t.name)}」まで飛び級</b><span>${range}から${n}問出します。${need}問以上（8割）正解で合格すると、そこまでのレッスンをとばして「${esc(t.name)}」から始められます。</span><button class="cpbtn">飛び級テストをはじめる</button>`;
+  b.closest(".cdiv").after(pop); pop.onclick=e=>e.stopPropagation(); SFX.open();
+  pop.querySelector(".cpbtn").onclick=()=>{ SFX.pop(); startJump(ti); setNav("lesson"); };
+}
+function startJump(ti){
+  const {from,units,n}=jumpPlan(ti), ids=jumpIds(units,n); if(!ids.length) return;
+  ids.forEach(id=>delete state.ans["L|"+id]);
+  state.lesson={jump:ti,from,ids,finished:false}; state.optOrder={};
+}
 function openNodePop(root,b,g,cur){
   closePop(root);
-  const n=ALLNODES[g], u=n.unit, locked=g>cur, done=nodeDone(n);
+  const n=ALLNODES[g], u=n.unit, locked=g>cur, done=n.type==="chest"?!!COURSE.chest[n.key]:nodeDone(n);
   const pop=document.createElement("div"); pop.className="cpop"; pop.style.setProperty("--uc",(CH_COLOR[u.c]||CH_COLOR[1])[0]);
   let title=u.name, sub="", btn="";
   if(n.type==="text"){ sub="テキストで要点を確認"; btn=done?"もう一度読む":"テキストを読む"; }
-  else if(n.type==="chest"){ sub=done?"開けた宝箱です":"レッスンを進めると開けられます"; btn=done?"":"宝箱を開ける"; }
+  else if(n.type==="chest"){ sub=done?"開けた宝箱です":COURSE.jump[u.pid]?"飛び級したユニットの宝箱も開けられます":"レッスンを進めると開けられます"; btn=done?"":"宝箱を開ける"; }
   else { const a=n.ids.filter(id=>store.answered[id]).length, st=nodeStars(n);
     sub=`レッスン ${n.li+1}/${n.ln}・${n.ids.length}問`;
-    if(done) sub+=`・★${st}`;
+    if(done) sub+=st>=2?`・★${st}`:"・飛び級で合格";
     else if(a===n.ids.length) sub+=`<br>いまは★${st}。★2以上（正解7割以上）で次へ進めます。`;
     else if(a) sub+=`（${a}問 回答済み）`;
-    btn=done?"もう一度":(a===n.ids.length?"もう一度挑戦":`はじめる +${n.ids.length}`); }
+    btn=done?(a?"もう一度":`はじめる +${n.ids.length}`):(a===n.ids.length?"もう一度挑戦":`はじめる +${n.ids.length}`); }
   if(locked){ sub=(n.type==="chest"?"宝箱は、":"このレッスンは、")+"前のレッスンで★2以上をとると開きます。"; btn=""; }
   pop.innerHTML=`<b>${esc(title)}</b><span>${sub}</span>${btn?`<button class="cpbtn">${btn}</button>`:""}`;
   b.closest(".cnode-wrap").appendChild(pop); b.closest(".cnode-wrap").classList.add("popon");
@@ -2692,9 +2727,9 @@ function openNodePop(root,b,g,cur){
 /* ═════════════ レッスンの画面 ═════════════ */
 function renderLesson(list){
   const L=state.lesson; if(!L){ setNav("course"); return; }
-  const n=ALLNODES[L.g], u=n.unit, [col]=CH_COLOR[u.c];
+  const J=L.jump!=null, n=J?null:ALLNODES[L.g], u=J?UNITS[L.jump]:n.unit, [col]=CH_COLOR[u.c];
   L.seen=new Set();
-  list.innerHTML=`<div class="lhead" style="--uc:${col}"><div class="lhtitle"><small>分野${u.c}・ユニット${u.no}・レッスン${n.li+1}/${n.ln}</small><b>${esc(u.name)}</b></div>
+  list.innerHTML=`<div class="lhead" style="--uc:${col}"><div class="lhtitle"><small>${J?`飛び級テスト・${Math.ceil(L.ids.length*JUMP_PASS)}問以上で合格`:`分野${u.c}・ユニット${u.no}・レッスン${n.li+1}/${n.ln}`}</small><b>${J?`「${esc(u.name)}」まで`:esc(u.name)}</b></div>
     <div class="lprog"><span id="lpbar"></span></div><div class="lpnum" id="lpnum"></div></div><div id="lcards"></div><div id="ldone"></div>`;
   const qs=L.ids.map(byId).filter(Boolean);
   lazyList(list.querySelector("#lcards"),qs,(q,i)=>card(q,i+1,"L|"));
@@ -2713,7 +2748,8 @@ const box0=()=>document.getElementById("ldone");
 function onLessonAnswer(){ if(state.nav==="lesson") setTimeout(updateLessonBar,30); }
 function showLessonDone(){
   const L=state.lesson, box=document.getElementById("ldone"); if(!L||!box) return;
-  const n=ALLNODES[L.g], ok=L.ids.filter(id=>state.ans["L|"+id]&&state.ans["L|"+id].r==="ok").length;
+  const ok=L.ids.filter(id=>state.ans["L|"+id]&&state.ans["L|"+id].r==="ok").length;
+  if(L.jump!=null){ showJumpDone(L,box,ok); return; }
   const r=ok/L.ids.length, st=r===1?3:r>=.7?2:r>=.4?1:0;
   box.innerHTML=`<div class="ldone"><div class="ldchar">${meSVG()}${petSVG(null,"follow")}</div><h3>${st>=2?"レッスン合格！":"もう少し！"}</h3>
     <div class="ldstars">${[0,1,2].map(k=>`<i data-k="${k}"></i>`).join("")}</div>
@@ -2726,6 +2762,17 @@ function showLessonDone(){
   const rt=box.querySelector("#ldretry"); if(rt) rt.onclick=()=>{ SFX.pop(); const g=L.g, _ids=L.ids.slice(); for(let i=_ids.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [_ids[i],_ids[j]]=[_ids[j],_ids[i]]; } _ids.forEach(id=>{ delete state.ans["L|"+id]; }); state.lesson={g,ids:_ids,retry:true,finished:false}; state.optOrder={}; render(); window.scrollTo({top:0}); };
 }
 
+function showJumpDone(L,box,ok){
+  const t=UNITS[L.jump], need=Math.ceil(L.ids.length*JUMP_PASS), pass=ok>=need;
+  if(pass){ UNITS.slice(L.from,L.jump).forEach(x=>{ COURSE.jump[x.pid]=1; }); saveCourse(true); }
+  box.innerHTML=`<div class="ldone"><div class="ldchar">${meSVG()}${petSVG(null,"follow")}</div><h3>${pass?"飛び級合格！":"おしい！"}</h3>
+    <p>${L.ids.length}問中 <b>${ok}問</b> 正解。${pass?`<br>「${esc(t.name)}」まで進みました。`:`<br>合格は${need}問以上です。もう一度挑戦するか、レッスンをひとつずつ進めよう。`}</p>
+    ${pass?`<button class="cpbtn big" id="ldnext">コースへ戻る</button>`:`<button class="cpbtn big" id="ldretry">もう一度挑戦</button><button class="cpbtn sub" id="ldnext">コースへ戻る</button>`}</div>`;
+  box.scrollIntoView({behavior:"smooth",block:"center"});
+  if(pass) SFX.fanfare();
+  box.querySelector("#ldnext").onclick=()=>{ SFX.pop(); state.lesson=null; setNav("course"); };
+  const rt=box.querySelector("#ldretry"); if(rt) rt.onclick=()=>{ SFX.pop(); startJump(L.jump); render(); window.scrollTo({top:0}); };
+}
 
 /* ═════════════ いちごショップ ═════════════ */
 const berryBalance=()=>Math.max(0,berryCount()+((typeof STREAK!=="undefined"&&STREAK.bonus)||0)-(COURSE.spent||0));
@@ -2956,7 +3003,7 @@ function mergeExtra(d){
   let cc=false, sc=false;
   const c=d&&d.course;
   if(isObj(c)){
-    for(const k of ["text","chest","owned"]){ if(!isObj(c[k])) continue; if(!isObj(COURSE[k])) COURSE[k]={};
+    for(const k of ["text","chest","owned","jump"]){ if(!isObj(c[k])) continue; if(!isObj(COURSE[k])) COURSE[k]={};
       for(const id in c[k]) if(safeKey(id)&&c[k][id]&&!COURSE[k][id]){ COURSE[k][id]=c[k][id]; cc=true; } }
     const sp=Number(c.spent); if(Number.isFinite(sp)&&sp>(COURSE.spent||0)){ COURSE.spent=sp; cc=true; }
     const at=Math.min(Number(c.at)||0,Date.now()); // 未来の時刻は今にそろえる
